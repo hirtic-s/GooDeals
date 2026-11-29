@@ -8,6 +8,7 @@ import com.goodeal.dto.PriceResultDto;
 import com.goodeal.dto.SearchResponseDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -53,10 +54,10 @@ public class ChatService {
             + "includes the product URL and image URL).\n\n"
             + "ALWAYS respond with a raw JSON object — no markdown fences, no extra text outside the JSON:\n"
             + "{\n"
-            + "  \"reply\": \"One witty sentence confirming the search; you may tease the top picks briefly.\",\n"
+            + "  \"reply\": \"One witty sentence confirming the action.\",\n"
             + "  \"action\": {\n"
-            + "    \"type\": \"SEARCH\",\n"
-            + "    \"query\": \"product search term without storage/RAM qualifiers\",\n"
+            + "    \"type\": \"SEARCH or FILTER\",\n"
+            + "    \"query\": \"product search term (SEARCH only, null for FILTER)\",\n"
             + "    \"filters\": {\n"
             + "      \"priceRange\": [0, 80000],\n"
             + "      \"brands\": [],\n"
@@ -75,24 +76,35 @@ public class ChatService {
             + "  ]\n"
             + "}\n\n"
             + "Rules:\n"
-            + "- Set \"action\" to null and \"items\" to [] when the user is NOT asking to find or buy a product.\n"
-            + "- When the user IS searching for a product, populate \"action\" AND \"items\":\n"
-            + "  - \"action.query\": the core product name ONLY — strip out storage (128GB, 256GB, 1TB…) and RAM (8GB, 16GB…); those go in filters\n"
-            + "  - \"action.filters.priceRange\": [minPrice, maxPrice] in ₹; use [0, 10000000] if no budget is mentioned\n"
-            + "  - \"action.filters.brands\": brand names if the user specified any, otherwise []\n"
-            + "  - \"action.filters.rams\": RAM values the user mentioned (e.g. [\"8GB\", \"16GB\"]), normalized uppercase; [] if none\n"
-            + "  - \"action.filters.storages\": storage values the user mentioned (e.g. [\"128GB\", \"1TB\"]), normalized uppercase; [] if none\n"
-            + "  - \"items\": pick the TOP 3 to 5 best-value deals from the live data. Copy the productUrl and imageUrl "
-            + "EXACTLY as they appear in the live data — do not fabricate or alter URLs.\n"
-            + "- The \"reply\" must be ONE short witty sentence. Do NOT list products in the reply text; the cards handle that.\n"
+            + "- Set \"action\" to null and \"items\" to [] when the user is just chatting with no product/filter intent.\n"
+            + "- Use action.type = \"FILTER\" (set query to null, items to []) when the user wants to NARROW DOWN existing results "
+            + "by price, brand, storage, or RAM — WITHOUT searching for a new product. "
+            + "Examples: 'only under 40k', 'show me below 30000', 'filter to 8GB RAM', 'just the 128GB ones'.\n"
+            + "  - \"action.filters.priceRange\": [minPrice, maxPrice] in ₹ — REQUIRED for FILTER. "
+            + "If the user says 'under X' set maxPrice=X, minPrice=0. If 'above X' set minPrice=X, maxPrice=10000000. "
+            + "If no price mentioned but other filters exist, use [0, 10000000].\n"
+            + "- Use action.type = \"SEARCH\" when the user IS searching for a product:\n"
+            + "  - \"action.query\": the core product name ONLY — strip out storage (128GB, 256GB, 1TB…) and RAM (8GB, 16GB…)\n"
+            + "  - \"action.filters.priceRange\": [minPrice, maxPrice] in ₹; use [0, 10000000] if no budget mentioned\n"
+            + "  - \"action.filters.brands\": brand names if specified, otherwise []\n"
+            + "  - \"action.filters.rams\": RAM values mentioned (e.g. [\"8GB\", \"16GB\"]), normalized uppercase; [] if none\n"
+            + "  - \"action.filters.storages\": storage values mentioned (e.g. [\"128GB\", \"1TB\"]), normalized uppercase; [] if none\n"
+            + "  - \"items\": pick TOP 3-5 best-value deals from live data. Copy productUrl and imageUrl EXACTLY — do not fabricate URLs.\n"
+            + "- The \"reply\" must be ONE short witty sentence. Do NOT list products in the reply text.\n"
             + "- If live data has fewer than 3 entries, include all of them in \"items\".";
 
     private final SearchService searchService;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Autowired
     public ChatService(SearchService searchService) {
+        this(searchService, new RestTemplate());
+    }
+
+    ChatService(SearchService searchService, RestTemplate restTemplate) {
         this.searchService = searchService;
+        this.restTemplate = restTemplate;
     }
 
     /**
@@ -105,19 +117,25 @@ public class ChatService {
         // Run on a virtual thread so the HTTP calls don't block a platform thread
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var future = executor.submit(() -> {
-                String context = fetchPriceContext(stripSpecTokens(userMessage));
-
-                // No results means the scraper found nothing — skip Gemini entirely
-                // to conserve API quota and give the user actionable advice instead.
-                if (context == null) {
-                    return new ChatResponse(
-                            "I found the products, but my filters were a bit too picky. "
-                            + "Try searching for just the model name — something like "
-                            + "\"iPhone 15 128GB\" — without the extra words!");
+                String stripped = stripSpecTokens(userMessage);
+                String context;
+                if (looksLikeFilterQuery(stripped)) {
+                    // Price/filter refinement — no new product search needed
+                    context = "[User is refining filters on existing results, not searching for a new product]";
+                } else {
+                    context = fetchPriceContext(stripped);
+                    // No results means the scraper found nothing — skip Gemini entirely
+                    // to conserve API quota and give the user actionable advice instead.
+                    if (context == null) {
+                        return new ChatResponse(
+                                "I found the products, but my filters were a bit too picky. "
+                                + "Try searching for just the model name — something like "
+                                + "\"iPhone 15 128GB\" — without the extra words!");
+                    }
                 }
 
-                String fullPrompt = "User query: " + userMessage + "\n\nLive price data:\n" + context;
-                String rawText = callGemini(fullPrompt);
+                String fullPrompt = "User query: " + userMessage + "\n\nContext:\n" + context;
+                String rawText = callGemini(normalizeKey(userMessage), fullPrompt);
                 return parseGeminiText(rawText);
             });
             return future.get();
@@ -194,6 +212,18 @@ public class ChatService {
     // -----------------------------------------------------------------------
 
     /**
+     * Returns true when the user message is a filter/refinement intent rather than
+     * a new product search — e.g. "only under 40k", "show below 30000", "filter 8GB RAM".
+     * Used to skip the scraper and call Gemini with a filter-only context.
+     */
+    private static boolean looksLikeFilterQuery(String stripped) {
+        // Very little left after stripping budget/spec tokens = likely filter-only
+        if (stripped.isBlank() || stripped.length() < 4) return true;
+        // Explicit filter-intent words with no real product name remaining
+        return stripped.matches("(?i)\\s*(only|just|show|filter|limit|narrow|reduce|cheaper|affordable|price)(\\s+.*)?");
+    }
+
+    /**
      * Strips storage (e.g. "128GB", "1TB") and RAM (e.g. "8GB") tokens from a
      * raw user message so the scraper receives a clean product-name query.
      * Budget phrases like "under 40k" or "below ₹80000" are also removed.
@@ -242,30 +272,40 @@ public class ChatService {
     }
 
     /**
-     * LRU response cache — keyed on the normalized user message.
+     * LRU response cache — keyed on the normalized user message (not the full prompt,
+     * which embeds live scraped prices and would never repeat). Entries expire after 30 minutes.
      *
      * The free-tier quota is only 20 requests/day, so avoiding duplicate Gemini
      * calls for the same question is far more effective than retrying on 429s
      * (retries just burn more of the tiny daily allowance).
      * Capacity of 50 covers a full day of varied queries with room to spare.
      */
-    private final Map<String, String> geminiCache = Collections.synchronizedMap(
+    private static final long CACHE_TTL_MS = 30 * 60 * 1000L;
+
+    private record CachedReply(String text, long expiresAt) {}
+
+    private final Map<String, CachedReply> geminiCache = Collections.synchronizedMap(
             new LinkedHashMap<>(64, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, CachedReply> eldest) {
                     return size() > 50;
                 }
             }
     );
 
+    private static String normalizeKey(String userMessage) {
+        return userMessage.toLowerCase().trim().replaceAll("\\s+", " ");
+    }
+
     @SuppressWarnings("unchecked")
-    private String callGemini(String userPrompt) {
-        // Normalize the prompt to maximize cache hits across minor phrasing differences
-        String cacheKey = userPrompt.toLowerCase().trim().replaceAll("\\s+", " ");
-        String cached = geminiCache.get(cacheKey);
+    private String callGemini(String cacheKey, String userPrompt) {
+        CachedReply cached = geminiCache.get(cacheKey);
         if (cached != null) {
-            log.info("Gemini cache hit — serving stored response (quota saved)");
-            return cached;
+            if (cached.expiresAt() > System.currentTimeMillis()) {
+                log.info("Gemini cache hit — serving stored response (quota saved)");
+                return cached.text();
+            }
+            geminiCache.remove(cacheKey);
         }
 
         Map<String, Object> body = Map.of(
@@ -297,7 +337,7 @@ public class ChatService {
             if (text == null) return fallback();
 
             String result = text.trim();
-            geminiCache.put(cacheKey, result);
+            geminiCache.put(cacheKey, new CachedReply(result, System.currentTimeMillis() + CACHE_TTL_MS));
             return result;
 
         } catch (HttpClientErrorException.TooManyRequests e) {

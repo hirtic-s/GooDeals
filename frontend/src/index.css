@@ -59,6 +59,19 @@
   }
 
   /* Price range slider (Sidebar) */
+  .range-slider {
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
+  .range-slider::-webkit-slider-runnable-track {
+    background: transparent;
+  }
+  .range-slider::-moz-range-track {
+    background: transparent;
+    height: 0;
+  }
   .range-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
@@ -68,6 +81,7 @@
     background: #6cb4e4;
     border: none;
     cursor: pointer;
+    pointer-events: all;
   }
   .range-slider::-moz-range-thumb {
     width: 14px;
@@ -76,5 +90,6 @@
     background: #6cb4e4;
     border: none;
     cursor: pointer;
+    pointer-events: all;
   }
 }

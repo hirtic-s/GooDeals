@@ -10,7 +10,7 @@ const INITIAL_MESSAGES = [
   },
 ];
 
-export default function ChatBubble({ onExecuteSearch }) {
+export default function ChatBubble({ onExecuteSearch, onFilterChange }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
@@ -57,6 +57,21 @@ export default function ChatBubble({ onExecuteSearch }) {
           },
         ]);
         onExecuteSearch({ query: action.query, filters: action.filters });
+      } else if (action?.type === 'FILTER' && action.filters && onFilterChange) {
+        const { priceRange } = action.filters;
+        const parts = [];
+        if (priceRange && priceRange[1] < 10_000_000)
+          parts.push(`under ₹${Number(priceRange[1]).toLocaleString('en-IN')}`);
+        if (priceRange && priceRange[0] > 0)
+          parts.push(`above ₹${Number(priceRange[0]).toLocaleString('en-IN')}`);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'system',
+            text: `[ Filtering results${parts.length ? ': ' + parts.join(', ') : ''} ]`,
+          },
+        ]);
+        onFilterChange(action.filters);
       }
     } catch {
       setMessages(prev => [

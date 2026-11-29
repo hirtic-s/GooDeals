@@ -204,6 +204,18 @@ export default function App() {
     handleSearchWith(query);
   }
 
+  // Called by ChatBubble when the AI issues a FILTER action (no new search)
+  function handleChatFilter(chatFilters) {
+    if (!chatFilters) return;
+    setFilters(prev => ({
+      ...prev,
+      ...(chatFilters.priceRange ? { priceRange: [chatFilters.priceRange[0], chatFilters.priceRange[1]] } : {}),
+      ...(chatFilters.brands?.length ? { brands: chatFilters.brands } : {}),
+      ...(chatFilters.rams?.length ? { rams: chatFilters.rams } : {}),
+      ...(chatFilters.storages?.length ? { storages: chatFilters.storages } : {}),
+    }));
+  }
+
   useEffect(() => {
     if (!submittedQuery) {
       setSearchResults(null);
@@ -553,7 +565,7 @@ export default function App() {
 
       {compareIds.size > 0 && <div className="h-52" />}
 
-      <ChatBubble onExecuteSearch={handleChatSearch} />
+      <ChatBubble onExecuteSearch={handleChatSearch} onFilterChange={handleChatFilter} />
     </div>
   );
 }

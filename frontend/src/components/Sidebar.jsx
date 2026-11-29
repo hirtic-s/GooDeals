@@ -56,7 +56,7 @@ export default function Sidebar({
         </div>
         <button
           onClick={onReset}
-          className="flex items-center gap-1 text-xs text-gray-400 hover:text-brand-600 transition-colors duration-200 font-medium"
+          className="flex items-center gap-1 text-xs text-gray-400 hover:text-accent transition-colors duration-200 font-medium"
         >
           <RotateCcw size={11} />
           Reset
@@ -70,7 +70,7 @@ export default function Sidebar({
           <span className="px-2 py-0.5 bg-gray-700 dark:bg-gray-600 text-white rounded-full">{formatINR(priceRange[0])}</span>
           <span className="px-2 py-0.5 bg-gray-700 dark:bg-gray-600 text-white rounded-full">{formatINR(priceRange[1])}</span>
         </div>
-        <div className="relative h-6 flex items-center">
+        <div className="relative h-6 flex items-center overflow-hidden">
           <div className="absolute w-full h-1.5 rounded-full bg-gray-200 dark:bg-border" style={{ zIndex: 0 }} />
           <div
             className="absolute h-1.5 rounded-full bg-accent"
@@ -120,13 +120,13 @@ export default function Sidebar({
                 onClick={() => onChange({ ...filters, stores: toggleArr(stores, store) })}
                 className={`flex items-center gap-3 px-3 py-2 text-sm font-medium border transition-all duration-200 ${
                   active
-                    ? 'border-brand-500 bg-brand-600/10 text-brand-400'
-                    : 'border-border text-muted dark:text-gray-200 hover:border-brand-500/50 hover:text-brand-400'
+                    ? 'border-accent bg-accent/10 text-accent'
+                    : 'border-border text-muted dark:text-gray-200 hover:border-accent/50 hover:text-accent'
                 }`}
               >
                 <span
                   className="w-3.5 h-3.5 flex items-center justify-center border transition-colors duration-200 flex-shrink-0"
-                  style={{ borderColor: active ? '#7c3aed' : '#3a3d4a', background: active ? '#7c3aed' : 'transparent' }}
+                  style={{ borderColor: active ? '#6cb4e4' : '#3a3d4a', background: active ? '#6cb4e4' : 'transparent' }}
                 >
                   {active && <span className="text-white text-[8px] font-black">✓</span>}
                 </span>
@@ -153,13 +153,13 @@ export default function Sidebar({
                       onClick={() => onChange({ ...filters, brands: toggleArr(brands, brand) })}
                       className={`flex items-center gap-3 px-3 py-2 text-sm font-medium border transition-all duration-200 ${
                         active
-                          ? 'border-brand-500 bg-brand-600/10 text-brand-400'
-                          : 'border-border text-muted dark:text-gray-200 hover:border-brand-500/50 hover:text-brand-400'
+                          ? 'border-accent bg-accent/10 text-accent'
+                          : 'border-border text-muted dark:text-gray-200 hover:border-accent/50 hover:text-accent'
                       }`}
                     >
                       <span
                         className="w-3.5 h-3.5 flex items-center justify-center border transition-colors duration-200 flex-shrink-0"
-                        style={{ borderColor: active ? '#7c3aed' : '#3a3d4a', background: active ? '#7c3aed' : 'transparent' }}
+                        style={{ borderColor: active ? '#6cb4e4' : '#3a3d4a', background: active ? '#6cb4e4' : 'transparent' }}
                       >
                         {active && <span className="text-white text-[8px] font-black">✓</span>}
                       </span>
@@ -184,7 +184,7 @@ export default function Sidebar({
                     className={`px-3 py-1.5 text-xs font-mono tracking-wider border transition-all duration-200 ${
                       rams.includes(opt)
                         ? 'bg-brand-600/20 text-brand-400 border-brand-500'
-                        : 'border-border text-muted dark:text-gray-200 hover:border-brand-500/50 hover:text-brand-400'
+                        : 'border-border text-muted dark:text-gray-200 hover:border-accent/50 hover:text-accent'
                     }`}
                   >
                     {opt}
@@ -206,7 +206,7 @@ export default function Sidebar({
                     className={`px-3 py-1.5 text-xs font-mono tracking-wider border transition-all duration-200 ${
                       storages.includes(opt)
                         ? 'bg-brand-600/20 text-brand-400 border-brand-500'
-                        : 'border-border text-muted dark:text-gray-200 hover:border-brand-500/50 hover:text-brand-400'
+                        : 'border-border text-muted dark:text-gray-200 hover:border-accent/50 hover:text-accent'
                     }`}
                   >
                     {opt}
