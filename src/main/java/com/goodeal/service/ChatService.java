@@ -17,10 +17,12 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 
 /**
@@ -216,11 +218,16 @@ public class ChatService {
      * a new product search — e.g. "only under 40k", "show below 30000", "filter 8GB RAM".
      * Used to skip the scraper and call Gemini with a filter-only context.
      */
+    private static final Set<String> FILTER_WORDS = Set.of(
+            "only", "just", "show", "filter", "limit", "narrow", "reduce", "cheaper",
+            "affordable", "price", "to", "ones", "results", "items", "inr", "rs");
+
     private static boolean looksLikeFilterQuery(String stripped) {
         // Very little left after stripping budget/spec tokens = likely filter-only
         if (stripped.isBlank() || stripped.length() < 4) return true;
-        // Explicit filter-intent words with no real product name remaining
-        return stripped.matches("(?i)\\s*(only|just|show|filter|limit|narrow|reduce|cheaper|affordable|price)(\\s+.*)?");
+        // Filter-only means EVERY remaining word is a filter word. If any real product
+        // word is left (e.g. "show iphone 18 pro"), it is a new product search.
+        return Arrays.stream(stripped.toLowerCase().split("\\s+")).allMatch(FILTER_WORDS::contains);
     }
 
     /**
@@ -235,7 +242,8 @@ public class ChatService {
                 // budget phrases: "under 40k", "below ₹80000", "within 50,000"
                 .replaceAll("(?i)\\b(?:under|below|within|upto|up to)\\s*[₹]?[\\d,]+[k]?\\b", "")
                 // filler words that pollute scraper queries
-                .replaceAll("(?i)\\b(best|top|good|cheap|latest|with|storage|ram|memory|buy|me|a|an|the|for|some)\\b", "")
+                .replaceAll("(?i)\\b(best|top|good|cheap|latest|with|storage|ram|memory|buy|me|a|an|the|for|some"
+                        + "|show|find|search|get|give|want|need|please|inr|rs|rupees)\\b", "")
                 // collapse extra whitespace
                 .replaceAll("\\s{2,}", " ")
                 .trim();
